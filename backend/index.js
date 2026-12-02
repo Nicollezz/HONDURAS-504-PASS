@@ -3,6 +3,13 @@ const sequelize = require('./db/connection');
 const Usuario = require('./Modelos/Usuario');
 const Persona = require('./Modelos/Persona');
 const RolUsuario = require('./Modelos/RolUsuario');
+const Ruta = require('./Modelos/Ruta');
+const Horario = require('./Modelos/Horario');
+const EstadoServicio = require('./Modelos/EstadoServicio');
+const { Op } = require('sequelize');
+
+
+
 
 var cors = require('cors');
 
@@ -204,6 +211,209 @@ app.delete('/usuario/:id_usuario', async (req, res) => {
         res.status(500).json({ error: 'Error al eliminar usuario: ' + error });
     }
 });
+
+
+// ==========================================
+// 4. CRUD DE RUTAS
+// ==========================================
+
+// READ: Listar todas las rutas
+app.get('/ruta', async (req, res) => {
+    try {
+        const rutas = await Ruta.findAll();
+
+        res.status(200).json(rutas);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+
+// CREATE: Registrar una nueva ruta
+app.post('/ruta', async (req, res) => {
+    try {
+        const { nombre_ruta } = req.body;
+
+        // Validar el nombre de la ruta
+        if (typeof nombre_ruta !== 'string' ||
+            nombre_ruta.trim() === '' ||
+            nombre_ruta.trim().length > 100) {
+            return res.status(400).json({
+                mensaje: 'El nombre de la ruta no es valido'
+            });
+        }
+
+        // Verificar si la ruta ya existe
+        const rutaExistente = await Ruta.findOne({
+            where: {
+                nombre_ruta: nombre_ruta.trim().toUpperCase()
+            }
+        });
+
+        if (rutaExistente) {
+            return res.status(409).json({
+                mensaje: 'La ruta ya existe'
+            });
+        }
+
+        // Crear la nueva ruta
+        const nuevaRuta = await Ruta.create({
+            nombre_ruta: nombre_ruta.trim().toUpperCase(),
+            ruta_activa: true
+        });
+
+        res.status(201).json({
+            mensaje: 'Ruta agregada correctamente',
+            ruta: nuevaRuta
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+
+
+
+
+
+
+// UPDATE: Actualizar una ruta existente
+app.put('/ruta/:id_ruta', async (req, res) => {
+    try {
+        const { nombre_ruta } = req.body;
+
+        const rutaEncontrada = await Ruta.findByPk(
+            req.params.id_ruta
+        );
+
+        if (!rutaEncontrada) {
+            return res.status(404).json({
+                mensaje: 'Ruta no encontrada'
+            });
+        }
+
+        // Validar el nombre
+        if (typeof nombre_ruta !== 'string' ||
+            nombre_ruta.trim() === '' ||
+            nombre_ruta.trim().length > 100) {
+            return res.status(400).json({
+                mensaje: 'El nombre de la ruta no es valido'
+            });
+        }
+
+        // Verificar si existe otra ruta con el mismo nombre
+        const rutaExistente = await Ruta.findOne({
+            where: {
+                nombre_ruta: nombre_ruta.trim().toUpperCase()
+            }
+        });
+
+        if (rutaExistente &&
+            rutaExistente.id_ruta !== rutaEncontrada.id_ruta) {
+            return res.status(409).json({
+                mensaje: 'Ya existe una ruta con ese nombre'
+            });
+        }
+
+        await rutaEncontrada.update({
+            nombre_ruta: nombre_ruta.trim().toUpperCase()
+        });
+
+        res.status(200).json({
+            mensaje: 'Ruta actualizada correctamente',
+            ruta: rutaEncontrada
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+
+
+// DELETE: Desactivar ruta y cancelar horarios
+app.delete('/ruta/:id_ruta', async (req, res) => {
+    try {
+        const resultado = await sequelize.transaction(async (t) => {
+
+            // Buscar la ruta
+            const rutaEncontrada = await Ruta.findByPk(
+                req.params.id_ruta,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!rutaEncontrada) {
+                return null;
+            }
+
+            // Buscar el estado CANCELADA
+            const estadoCancelado = await EstadoServicio.findOne({
+                where: {
+                    nombre_estado_servicio: 'CANCELADA'
+                },
+                transaction: t
+            });
+
+            if (!estadoCancelado) {
+                throw new Error('No existe el estado CANCELADA');
+            }
+
+            // Desactivar la ruta
+            await rutaEncontrada.update({
+                ruta_activa: false
+            }, {
+                transaction: t
+            });
+
+            // Cancelar horarios asociados
+            const [horariosCancelados] = await Horario.update({
+                estado_servicio: estadoCancelado.estado_servicio
+            }, {
+                where: {
+                    id_ruta: rutaEncontrada.id_ruta,
+                    estado_servicio: {
+                        [Op.in]: [1, 2, 4]
+                    }
+                },
+                transaction: t
+            });
+
+            return {
+                mensaje: 'Ruta desactivada correctamente',
+                horarios_cancelados: horariosCancelados,
+                ruta: rutaEncontrada
+            };
+        });
+
+        if (!resultado) {
+            return res.status(404).json({
+                mensaje: 'Ruta no encontrada'
+            });
+        }
+
+        res.status(200).json(resultado);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+
+
+
 
 app.listen(5000, () => {
     console.log('Aplicacion ejecutando en puerto 5000');
