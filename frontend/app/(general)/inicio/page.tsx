@@ -9,6 +9,7 @@ export default function InicioPage() {
   return (
     <div className='min-h-screen bg-white text-black flex items-center justify-center p-4'>
       <div className='w-full max-w-sm border border-black p-6 bg-white'>
+
         <h4 className='text-lg font-semibold uppercase tracking-wide border-b border-black pb-3 mb-5'>
           Honduras504Pass
         </h4>
@@ -18,12 +19,31 @@ export default function InicioPage() {
         </p>
 
         <div className='flex flex-col gap-3'>
-          <Link
-            href='/usuarios'
-            className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
-          >
-            Continuar
-          </Link>
+
+          {usuarioSesion?.id_rol_usuario === 1 && (
+            <>
+              <Link
+                href='/usuarios'
+                className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
+              >
+                Gestion de Usuarios
+              </Link>
+
+              <Link
+                href='/rutas'
+                className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
+              >
+                Gestion de Rutas
+              </Link>
+
+              <Link
+                href='/horarios'
+                className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
+              >
+                Gestion de Horarios
+              </Link>
+            </>
+          )}
 
           <button
             type='button'
@@ -32,6 +52,7 @@ export default function InicioPage() {
           >
             Cerrar Sesion
           </button>
+
         </div>
       </div>
     </div>
