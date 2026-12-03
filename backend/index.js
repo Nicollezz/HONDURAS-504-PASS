@@ -7,7 +7,8 @@ const Ruta = require('./Modelos/Ruta');
 const Horario = require('./Modelos/Horario');
 const EstadoServicio = require('./Modelos/EstadoServicio');
 const { Op } = require('sequelize');
-
+const Destino = require('./Modelos/Destino');
+const Administrador = require('./Modelos/Administrador');
 
 
 
@@ -17,6 +18,33 @@ const app = express();
 
 app.use(express.json());
 app.use(cors());
+
+// ==========================================
+// RELACIONES DE HORARIOS
+// ==========================================
+
+Horario.belongsTo(Ruta, {
+    foreignKey: 'id_ruta',
+    as: 'ruta'
+});
+
+Horario.belongsTo(Destino, {
+    foreignKey: 'id_destino',
+    as: 'destino'
+});
+
+Horario.belongsTo(EstadoServicio, {
+    foreignKey: 'estado_servicio',
+    as: 'estado'
+});
+
+Horario.belongsTo(Administrador, {
+    foreignKey: 'id_admin',
+    as: 'administrador'
+});
+
+
+
 
 // ==========================================
 // 1. INICIO DE SESIÓN (LOGIN)
@@ -413,6 +441,392 @@ app.delete('/ruta/:id_ruta', async (req, res) => {
 
 
 
+// ==========================================
+// 5. CATALOGOS PARA HORARIOS
+// ==========================================
+
+// Obtener destinos
+app.get('/destinos', async (req, res) => {
+    try {
+        const destinos = await Destino.findAll();
+
+        res.status(200).json(destinos);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+
+
+// Obtener estados de servicio
+app.get('/estados-servicio', async (req, res) => {
+    try {
+        const estados = await EstadoServicio.findAll();
+
+        res.status(200).json(estados);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+
+// ==========================================
+// 6. CRUD DE HORARIOS
+// ==========================================
+
+// READ: Listar todos los horarios
+app.get('/horario', async (req, res) => {
+    try {
+        const horarios = await Horario.findAll({
+            include: [
+                {
+                    model: Ruta,
+                    as: 'ruta'
+                },
+                {
+                    model: Destino,
+                    as: 'destino'
+                },
+                {
+                    model: EstadoServicio,
+                    as: 'estado'
+                }
+            ]
+        });
+
+        res.status(200).json(horarios);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+
+// CREATE: Registrar un nuevo horario
+app.post('/horario', async (req, res) => {
+    try {
+        const {
+            precio,
+            fecha_laboral,
+            id_destino,
+            id_ruta
+        } = req.body;
+
+        // Validar campos obligatorios
+        if (!precio || !fecha_laboral || !id_destino || !id_ruta) {
+            return res.status(400).json({
+                mensaje: 'Complete todos los campos obligatorios'
+            });
+        }
+
+        // Validar precio
+        if (!/^\d{1,8}(\.\d{1,2})?$/.test(String(precio)) ||
+            Number(precio) <= 0) {
+            return res.status(400).json({
+                mensaje: 'El precio debe ser mayor que cero y tener hasta dos decimales'
+            });
+        }
+
+        // Validar fecha laboral
+        const fecha = new Date(fecha_laboral);
+
+        if (typeof fecha_laboral !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(fecha_laboral) ||
+            isNaN(fecha.getTime()) ||
+            fecha.toISOString().split('T')[0] !== fecha_laboral) {
+            return res.status(400).json({
+                mensaje: 'La fecha laboral no es valida'
+            });
+        }
+
+        const resultado = await sequelize.transaction(async (t) => {
+
+            // Buscar la ruta
+            const rutaEncontrada = await Ruta.findByPk(id_ruta, {
+                transaction: t,
+                lock: t.LOCK.UPDATE
+            });
+
+            if (!rutaEncontrada || !rutaEncontrada.ruta_activa) {
+                return {
+                    status: 409,
+                    mensaje: 'La ruta no existe o esta desactivada'
+                };
+            }
+
+            // Buscar el destino
+            const destinoEncontrado = await Destino.findByPk(
+                id_destino,
+                { transaction: t }
+            );
+
+            if (!destinoEncontrado) {
+                return {
+                    status: 404,
+                    mensaje: 'Destino no encontrado'
+                };
+            }
+
+            // Buscar al administrador interno
+            const administrador = await Administrador.findOne({
+                where: {
+                    id_rol_usuario: 1
+                },
+                transaction: t
+            });
+
+            if (!administrador) {
+                return {
+                    status: 404,
+                    mensaje: 'Administrador no encontrado'
+                };
+            }
+
+            // Buscar el estado PENDIENTE
+            const estadoPendiente = await EstadoServicio.findOne({
+                where: {
+                    nombre_estado_servicio: 'PENDIENTE'
+                },
+                transaction: t
+            });
+
+            if (!estadoPendiente) {
+                throw new Error('No existe el estado PENDIENTE');
+            }
+
+            // Crear el horario
+            const nuevoHorario = await Horario.create({
+                precio,
+                fecha_laboral,
+                id_admin: administrador.id_admin,
+                id_destino,
+                id_ruta,
+                estado_servicio: estadoPendiente.estado_servicio
+            }, {
+                transaction: t
+            });
+
+            return {
+                status: 201,
+                mensaje: 'Horario agregado correctamente',
+                horario: nuevoHorario
+            };
+        });
+
+        res.status(resultado.status).json(resultado);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Ocurrio un error al crear el horario'
+        });
+    }
+});
+
+
+
+
+// UPDATE: Actualizar un horario existente
+app.put('/horario/:id_horario', async (req, res) => {
+    try {
+        const {
+            precio,
+            fecha_laboral,
+            id_destino,
+            id_ruta
+        } = req.body;
+
+        // Validar campos obligatorios
+        if (!precio || !fecha_laboral || !id_destino || !id_ruta) {
+            return res.status(400).json({
+                mensaje: 'Complete todos los campos obligatorios'
+            });
+        }
+
+        // Validar precio
+        if (!/^\d{1,8}(\.\d{1,2})?$/.test(String(precio)) ||
+            Number(precio) <= 0) {
+            return res.status(400).json({
+                mensaje: 'El precio no es valido'
+            });
+        }
+
+        // Validar fecha laboral
+        const fecha = new Date(fecha_laboral);
+
+        if (typeof fecha_laboral !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(fecha_laboral) ||
+            isNaN(fecha.getTime()) ||
+            fecha.toISOString().split('T')[0] !== fecha_laboral) {
+            return res.status(400).json({
+                mensaje: 'La fecha laboral no es valida'
+            });
+        }
+
+        const resultado = await sequelize.transaction(async (t) => {
+
+            // Verificar que la ruta este activa
+            const rutaEncontrada = await Ruta.findByPk(id_ruta, {
+                transaction: t,
+                lock: t.LOCK.UPDATE
+            });
+
+            if (!rutaEncontrada || !rutaEncontrada.ruta_activa) {
+                return {
+                    status: 409,
+                    mensaje: 'La ruta no existe o esta desactivada'
+                };
+            }
+
+            // Buscar el horario
+            const horarioEncontrado = await Horario.findByPk(
+                req.params.id_horario,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!horarioEncontrado) {
+                return {
+                    status: 404,
+                    mensaje: 'Horario no encontrado'
+                };
+            }
+
+            // Solo permitir editar horarios pendientes
+            if (horarioEncontrado.estado_servicio !== 4) {
+                return {
+                    status: 409,
+                    mensaje: 'Solo se pueden editar horarios pendientes'
+                };
+            }
+
+            // Verificar que el destino exista
+            const destinoEncontrado = await Destino.findByPk(
+                id_destino,
+                { transaction: t }
+            );
+
+            if (!destinoEncontrado) {
+                return {
+                    status: 404,
+                    mensaje: 'Destino no encontrado'
+                };
+            }
+
+            // Actualizar el horario
+            await horarioEncontrado.update({
+                precio,
+                fecha_laboral,
+                id_destino,
+                id_ruta
+            }, {
+                transaction: t
+            });
+
+            return {
+                status: 200,
+                mensaje: 'Horario actualizado correctamente',
+                horario: horarioEncontrado
+            };
+        });
+
+        res.status(resultado.status).json(resultado);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Ocurrio un error al actualizar el horario'
+        });
+    }
+});
+
+
+
+// DELETE: Cancelar un horario
+app.delete('/horario/:id_horario', async (req, res) => {
+    try {
+        const resultado = await sequelize.transaction(async (t) => {
+
+            // Buscar el horario
+            const horarioEncontrado = await Horario.findByPk(
+                req.params.id_horario,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!horarioEncontrado) {
+                return {
+                    status: 404,
+                    mensaje: 'Horario no encontrado'
+                };
+            }
+
+            // Validar si ya esta cancelado
+            if (horarioEncontrado.estado_servicio === 3) {
+                return {
+                    status: 409,
+                    mensaje: 'El horario ya esta cancelado'
+                };
+            }
+
+            // Proteger los horarios completados
+            if (horarioEncontrado.estado_servicio === 5) {
+                return {
+                    status: 409,
+                    mensaje: 'No se puede cancelar un horario completado'
+                };
+            }
+
+            // Buscar el estado CANCELADA
+            const estadoCancelado = await EstadoServicio.findOne({
+                where: {
+                    nombre_estado_servicio: 'CANCELADA'
+                },
+                transaction: t
+            });
+
+            if (!estadoCancelado) {
+                throw new Error('No existe el estado CANCELADA');
+            }
+
+            // Cancelar el horario
+            await horarioEncontrado.update({
+                estado_servicio: estadoCancelado.estado_servicio
+            }, {
+                transaction: t
+            });
+
+            return {
+                status: 200,
+                mensaje: 'Horario cancelado correctamente',
+                horario: horarioEncontrado
+            };
+        });
+
+        res.status(resultado.status).json(resultado);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Ocurrio un error al cancelar el horario'
+        });
+    }
+});
 
 
 app.listen(5000, () => {
