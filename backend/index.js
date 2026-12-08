@@ -9,6 +9,9 @@ const EstadoServicio = require('./Modelos/EstadoServicio');
 const { Op } = require('sequelize');
 const Destino = require('./Modelos/Destino');
 const Administrador = require('./Modelos/Administrador');
+const Jornada = require('./Modelos/Jornada');
+const UnidadTransporte = require('./Modelos/UnidadTransporte');
+const UnidadRuta = require('./Modelos/UnidadRuta');
 
 
 
@@ -44,7 +47,29 @@ Horario.belongsTo(Administrador, {
 });
 
 
+// ==========================================
+// RELACIONES DE JORNADAS
+// ==========================================
 
+Jornada.belongsTo(Horario, {
+    foreignKey: 'id_horario',
+    as: 'horario'
+});
+
+Jornada.belongsTo(UnidadTransporte, {
+    foreignKey: 'id_unidad_transporte',
+    as: 'unidad'
+});
+
+UnidadRuta.belongsTo(UnidadTransporte, {
+    foreignKey: 'id_unidad_transporte',
+    as: 'unidad'
+});
+
+UnidadRuta.belongsTo(Ruta, {
+    foreignKey: 'id_ruta',
+    as: 'ruta'
+});
 
 // ==========================================
 // 1. INICIO DE SESIÓN (LOGIN)
@@ -828,6 +853,580 @@ app.delete('/horario/:id_horario', async (req, res) => {
     }
 });
 
+
+
+// ==========================================
+// 7. CATALOGOS PARA JORNADAS
+// ==========================================
+
+// Obtener unidades de transporte
+app.get('/unidades-transporte', async (req, res) => {
+    try {
+        const unidades = await UnidadTransporte.findAll();
+
+        res.status(200).json(unidades);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+// Obtener las unidades asignadas a cada ruta
+app.get('/unidades-ruta', async (req, res) => {
+    try {
+        const unidades = await UnidadRuta.findAll({
+            include: [
+                {
+                    model: UnidadTransporte,
+                    as: 'unidad'
+                },
+                {
+                    model: Ruta,
+                    as: 'ruta'
+                }
+            ]
+        });
+
+        res.status(200).json(unidades);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+// ==========================================
+// 8. CRUD DE JORNADAS
+// ==========================================
+
+// READ: Listar todas las jornadas
+app.get('/jornada', async (req, res) => {
+    try {
+        const jornadas = await Jornada.findAll({
+            include: [
+                {
+                    model: Horario,
+                    as: 'horario',
+                    include: [
+                        {
+                            model: Ruta,
+                            as: 'ruta'
+                        },
+                        {
+                            model: Destino,
+                            as: 'destino'
+                        },
+                        {
+                            model: EstadoServicio,
+                            as: 'estado'
+                        }
+                    ]
+                },
+                {
+                    model: UnidadTransporte,
+                    as: 'unidad'
+                }
+            ]
+        });
+
+        res.status(200).json(jornadas);
+
+    } catch (error) {
+        res.status(500).json({
+            error: 'Ocurrio un error: ' + error
+        });
+    }
+});
+
+// CREATE: Registrar una nueva jornada
+app.post('/jornada', async (req, res) => {
+    try {
+        const {
+            hora_entrada,
+            hora_salida,
+            id_horario,
+            id_unidad_transporte
+        } = req.body;
+
+        // Validar campos obligatorios
+        if (!hora_entrada || !hora_salida ||
+            !id_horario || !id_unidad_transporte) {
+
+            return res.status(400).json({
+                mensaje: 'Complete todos los campos obligatorios'
+            });
+        }
+
+        // Validar formato de las horas
+        const formatoHora = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+        if (!formatoHora.test(hora_entrada) ||
+            !formatoHora.test(hora_salida)) {
+
+            return res.status(400).json({
+                mensaje: 'El formato de las horas no es valido'
+            });
+        }
+
+        // Normalizar las horas
+        const entrada = hora_entrada.length === 5
+            ? hora_entrada + ':00'
+            : hora_entrada;
+
+        const salida = hora_salida.length === 5
+            ? hora_salida + ':00'
+            : hora_salida;
+
+        if (salida <= entrada) {
+            return res.status(400).json({
+                mensaje: 'La hora de salida debe ser posterior a la hora de entrada'
+            });
+        }
+
+        const resultado = await sequelize.transaction(async (t) => {
+
+            // Buscar la unidad de transporte
+            const unidad = await UnidadTransporte.findByPk(
+                id_unidad_transporte,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!unidad) {
+                return {
+                    status: 404,
+                    mensaje: 'Unidad de transporte no encontrada'
+                };
+            }
+
+            // Buscar el horario
+            const horario = await Horario.findByPk(
+                id_horario,
+                { transaction: t }
+            );
+
+            if (!horario) {
+                return {
+                    status: 404,
+                    mensaje: 'Horario no encontrado'
+                };
+            }
+
+            // Verificar que la ruta este activa
+            const ruta = await Ruta.findByPk(horario.id_ruta, {
+                transaction: t,
+                lock: t.LOCK.UPDATE
+            });
+
+            if (!ruta || !ruta.ruta_activa) {
+                return {
+                    status: 409,
+                    mensaje: 'La ruta esta desactivada'
+                };
+            }
+
+            // Comprobar nuevamente el horario
+            const horarioActual = await Horario.findByPk(
+                id_horario,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!horarioActual ||
+                horarioActual.id_ruta !== ruta.id_ruta ||
+                horarioActual.estado_servicio !== 4) {
+
+                return {
+                    status: 409,
+                    mensaje: 'El horario debe estar pendiente y disponible'
+                };
+            }
+
+            // Verificar asignacion de la unidad a la ruta
+            const unidadAsignada = await UnidadRuta.findOne({
+                where: {
+                    id_unidad_transporte,
+                    id_ruta: horarioActual.id_ruta
+                },
+                transaction: t
+            });
+
+            if (!unidadAsignada) {
+                return {
+                    status: 409,
+                    mensaje: 'La unidad no esta asignada a esta ruta'
+                };
+            }
+
+            // Verificar jornadas superpuestas
+            const jornadaExistente = await Jornada.findOne({
+                where: {
+                    id_unidad_transporte,
+                    hora_entrada: {
+                        [Op.lt]: salida
+                    },
+                    hora_salida: {
+                        [Op.gt]: entrada
+                    }
+                },
+                include: [
+                    {
+                        model: Horario,
+                        as: 'horario',
+                        required: true,
+                        where: {
+                            fecha_laboral: horarioActual.fecha_laboral,
+                            estado_servicio: {
+                                [Op.ne]: 3
+                            }
+                        }
+                    }
+                ],
+                transaction: t,
+                lock: t.LOCK.UPDATE
+            });
+
+            if (jornadaExistente) {
+                return {
+                    status: 409,
+                    mensaje: 'La unidad ya tiene una jornada en ese intervalo de tiempo'
+                };
+            }
+
+            // Registrar la jornada
+            const nuevaJornada = await Jornada.create({
+                hora_entrada: entrada,
+                hora_salida: salida,
+                id_horario,
+                id_unidad_transporte
+            }, {
+                transaction: t
+            });
+
+            return {
+                status: 201,
+                mensaje: 'Jornada agregada correctamente',
+                jornada: nuevaJornada
+            };
+        });
+
+        res.status(resultado.status).json(resultado);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Ocurrio un error al crear la jornada'
+        });
+    }
+});
+
+
+// UPDATE: Actualizar una jornada
+app.put('/jornada/:id_jornada', async (req, res) => {
+    try {
+        const {
+            hora_entrada,
+            hora_salida,
+            id_unidad_transporte
+        } = req.body;
+
+        // Validar campos obligatorios
+        if (!hora_entrada || !hora_salida ||
+            !id_unidad_transporte) {
+
+            return res.status(400).json({
+                mensaje: 'Complete todos los campos obligatorios'
+            });
+        }
+
+        // Validar formato de las horas
+        const formatoHora = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+        if (!formatoHora.test(hora_entrada) ||
+            !formatoHora.test(hora_salida)) {
+
+            return res.status(400).json({
+                mensaje: 'El formato de las horas no es valido'
+            });
+        }
+
+        const entrada = hora_entrada.length === 5
+            ? hora_entrada + ':00'
+            : hora_entrada;
+
+        const salida = hora_salida.length === 5
+            ? hora_salida + ':00'
+            : hora_salida;
+
+        if (salida <= entrada) {
+            return res.status(400).json({
+                mensaje: 'La hora de salida debe ser posterior a la hora de entrada'
+            });
+        }
+
+        const resultado = await sequelize.transaction(async (t) => {
+
+            // Buscar la jornada
+            const jornada = await Jornada.findByPk(
+                req.params.id_jornada,
+                { transaction: t }
+            );
+
+            if (!jornada) {
+                return {
+                    status: 404,
+                    mensaje: 'Jornada no encontrada'
+                };
+            }
+
+            // Verificar la unidad de transporte
+            const unidad = await UnidadTransporte.findByPk(
+                id_unidad_transporte,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!unidad) {
+                return {
+                    status: 404,
+                    mensaje: 'Unidad de transporte no encontrada'
+                };
+            }
+
+            // Buscar el horario asociado
+            const horario = await Horario.findByPk(
+                jornada.id_horario,
+                { transaction: t }
+            );
+
+            if (!horario) {
+                return {
+                    status: 404,
+                    mensaje: 'Horario no encontrado'
+                };
+            }
+
+            // Verificar la ruta
+            const ruta = await Ruta.findByPk(
+                horario.id_ruta,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!ruta || !ruta.ruta_activa) {
+                return {
+                    status: 409,
+                    mensaje: 'La ruta esta desactivada'
+                };
+            }
+
+            // Verificar el estado actual del horario
+            const horarioActual = await Horario.findByPk(
+                jornada.id_horario,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!horarioActual ||
+                horarioActual.id_ruta !== ruta.id_ruta ||
+                horarioActual.estado_servicio !== 4) {
+
+                return {
+                    status: 409,
+                    mensaje: 'Solo se pueden editar jornadas de horarios pendientes'
+                };
+            }
+
+            const jornadaActual = await Jornada.findByPk(
+                req.params.id_jornada,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!jornadaActual) {
+                return {
+                    status: 404,
+                    mensaje: 'Jornada no encontrada'
+                };
+            }
+
+            // Verificar asignacion de unidad
+            const unidadAsignada = await UnidadRuta.findOne({
+                where: {
+                    id_unidad_transporte,
+                    id_ruta: horarioActual.id_ruta
+                },
+                transaction: t
+            });
+
+            if (!unidadAsignada) {
+                return {
+                    status: 409,
+                    mensaje: 'La unidad no esta asignada a esta ruta'
+                };
+            }
+
+            // Verificar horas superpuestas
+            const jornadaExistente = await Jornada.findOne({
+                where: {
+                    id_jornada: {
+                        [Op.ne]: jornadaActual.id_jornada
+                    },
+                    id_unidad_transporte,
+                    hora_entrada: {
+                        [Op.lt]: salida
+                    },
+                    hora_salida: {
+                        [Op.gt]: entrada
+                    }
+                },
+                include: [
+                    {
+                        model: Horario,
+                        as: 'horario',
+                        required: true,
+                        where: {
+                            fecha_laboral: horarioActual.fecha_laboral,
+                            estado_servicio: {
+                                [Op.ne]: 3
+                            }
+                        }
+                    }
+                ],
+                transaction: t,
+                lock: t.LOCK.UPDATE
+            });
+
+            if (jornadaExistente) {
+                return {
+                    status: 409,
+                    mensaje: 'La unidad ya tiene una jornada en ese intervalo de tiempo'
+                };
+            }
+
+            // Actualizar la jornada
+            await jornadaActual.update({
+                hora_entrada: entrada,
+                hora_salida: salida,
+                id_unidad_transporte
+            }, {
+                transaction: t
+            });
+
+            return {
+                status: 200,
+                mensaje: 'Jornada actualizada correctamente',
+                jornada: jornadaActual
+            };
+        });
+
+        res.status(resultado.status).json(resultado);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Ocurrio un error al actualizar la jornada'
+        });
+    }
+});
+
+
+// DELETE: Eliminar una jornada pendiente
+app.delete('/jornada/:id_jornada', async (req, res) => {
+    try {
+        const resultado = await sequelize.transaction(async (t) => {
+
+            // Buscar la jornada
+            const jornada = await Jornada.findByPk(
+                req.params.id_jornada,
+                { transaction: t }
+            );
+
+            if (!jornada) {
+                return {
+                    status: 404,
+                    mensaje: 'Jornada no encontrada'
+                };
+            }
+
+            // Buscar el horario asociado
+            const horario = await Horario.findByPk(
+                jornada.id_horario,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!horario) {
+                return {
+                    status: 404,
+                    mensaje: 'Horario no encontrado'
+                };
+            }
+
+            // Solo eliminar jornadas de horarios pendientes
+            if (horario.estado_servicio !== 4) {
+                return {
+                    status: 409,
+                    mensaje: 'Solo se pueden eliminar jornadas de horarios pendientes'
+                };
+            }
+
+            // Comprobar que la jornada siga existiendo
+            const jornadaActual = await Jornada.findByPk(
+                req.params.id_jornada,
+                {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE
+                }
+            );
+
+            if (!jornadaActual) {
+                return {
+                    status: 404,
+                    mensaje: 'Jornada no encontrada'
+                };
+            }
+
+            // Eliminar la jornada
+            await jornadaActual.destroy({
+                transaction: t
+            });
+
+            return {
+                status: 200,
+                mensaje: 'Jornada eliminada correctamente'
+            };
+        });
+
+        res.status(resultado.status).json(resultado);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Ocurrio un error al eliminar la jornada'
+        });
+    }
+});
 
 app.listen(5000, () => {
     console.log('Aplicacion ejecutando en puerto 5000');
