@@ -20,30 +20,38 @@ export default function InicioPage() {
 
         <div className='flex flex-col gap-3'>
 
-          {usuarioSesion?.id_rol_usuario === 1 && (
-            <>
-              <Link
-                href='/usuarios'
-                className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
-              >
-                Gestion de Usuarios
-              </Link>
+         {usuarioSesion?.id_rol_usuario === 1 && (
+  <>
+    <Link
+      href='/usuarios'
+      className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
+    >
+      Gestion de Usuarios
+    </Link>
 
-              <Link
-                href='/rutas'
-                className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
-              >
-                Gestion de Rutas
-              </Link>
+    <Link
+      href='/rutas'
+      className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
+    >
+      Gestion de Rutas
+    </Link>
 
-              <Link
-                href='/horarios'
-                className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
-              >
-                Gestion de Horarios
-              </Link>
-            </>
-          )}
+    <Link
+      href='/horarios'
+      className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
+    >
+      Gestion de Horarios
+    </Link>
+
+    {/* NUEVO BOTON DE JORNADAS */}
+    <Link
+      href='/jornadas'
+      className='w-full text-center bg-black text-white border border-black py-2 text-sm font-medium'
+    >
+      Gestion de Jornadas
+    </Link>
+  </>
+)}
 
           <button
             type='button'
