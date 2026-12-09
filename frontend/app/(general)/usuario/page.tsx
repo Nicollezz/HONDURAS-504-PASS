@@ -7,13 +7,22 @@ import { useAuthContext } from "@/providers/AuthProvider";
 import { useContextUsuario } from "@/providers/ProviderUsuario";
 import axios from "axios";
 import GenerarQR from "@/components/GenerarQR";
+import { nombrePlan } from "@/app/Modelos/planes";
+import { Transaccion } from "@/app/Modelos/Transaccion";
 
 export default function Page() {
   const { usuarioSesion, cerrarSesion, token, authCargando } = useAuthContext();
   const { listaUsuarios, cargarUsuarios } = useContextUsuario();
   const [saldoActual, setsaldoActual] = useState();
   const [mostrarQR, setmostrarQR] = useState(false);
-  const [consultarPlan, setconsultarPlan] = useState();
+
+  const [consultarPlan, setconsultarPlan] = useState<nombrePlan[]>([]);
+  const [mostrarPlan, setmostrarPlan] = useState(false);
+
+  const [consultarTransaccion, setconsultarTransaccion] = useState<
+    Transaccion[]
+  >([]);
+  const [mostrarTransaccion, setmostrarTransaccion] = useState(false);
 
   const router = useRouter();
   const usuarioActual = listaUsuarios.find(
@@ -46,7 +55,7 @@ export default function Page() {
 
     const idUsuario = usuarioSesion.id_usuario;
 
-    async function consultarSaldo() {
+    async function consultarSaldos() {
       try {
         const res = await axios.get(
           `http://localhost:5000/api/obtenersaldo/${idUsuario}`,
@@ -60,8 +69,6 @@ export default function Page() {
         setsaldoActual(res.data);
       } catch (error) {
         if (axios.isAxiosError(error)) {
-          console.log("URL solicitada:", error.config?.url);
-          console.log("Código HTTP:", error.response?.status);
           console.log("Respuesta del backend:", error.response?.data);
         } else {
           console.error("Error inesperado:", error);
@@ -82,9 +89,26 @@ export default function Page() {
       }
     }
 
+    async function consultarTransacciones() {
+      try {
+        const res = await axios.get(
+          `http://localhost:5000/api/consultartransacciones`,
+        );
+        setconsultarTransaccion(res.data);
+      } catch (error) {
+        if (axios.isAxiosError(error)) {
+          console.log(error.response?.data);
+          console.log(error.response?.status);
+        } else {
+          console.log("Error desconocido", error);
+        }
+      }
+    }
+
+    consultarTransacciones();
     consultarPlanes();
-    consultarSaldo();
-  }, [authCargando, usuarioSesion?.id_usuario, token, consultarPlan]);
+    consultarSaldos();
+  }, [authCargando, usuarioSesion?.id_usuario, token]);
 
   const time = usuarioActual?.persona?.fecha_registro;
 
@@ -318,7 +342,6 @@ export default function Page() {
                 </p>
               </div>
               <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-700">
-                Cuenta Activa
                 {usuarioActual?.estado_cuenta}
               </span>
             </div>
@@ -425,6 +448,8 @@ export default function Page() {
             <button
               type="button"
               id="btnVerTransacciones"
+              onClick={() => setmostrarTransaccion(true)}
+
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-sm font-semibold text-[#0b2545] transition hover:border-teal-400 hover:bg-teal-50/60"
             >
               <svg
@@ -441,9 +466,132 @@ export default function Page() {
               <span>Ver Transacciones</span>
             </button>
 
+            {mostrarTransaccion && (
+              <div
+                id="modalTransacciones"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+                role="dialog"
+                aria-modal="true"
+              >
+                <div className="modal-anim max-h-[90vh] w-full max-w-6xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-teal-600">
+                        Movimientos de Cuenta
+                      </span>
+                      <h3 className="text-lg font-bold text-[#0b2545]">
+                        Transacciones de compra
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 max-h-80 overflow-y-auto">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Id Transaccion
+                          </th>
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Fecha Transaccion
+                          </th>
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Fecha Expiracion
+                          </th>
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Numero de referencia
+                          </th>
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Monto Transaccion
+                          </th>
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Nombre Metodo
+                          </th>
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Estado Transaccion
+                          </th>
+                          <th className="py-2.5 pr-3 font-semibold">
+                            Dias Comprados
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody
+                        id="tbodyTransacciones"
+                        className="divide-y divide-slate-100"
+                      >
+                        {consultarTransaccion.map((t) => (
+                          <tr
+                            key={t.id_transaccion}
+                            className="border-b transition hover:bg-slate-50 hover:bg-teal-50/30"
+                          >
+                            <td className="py-3 pr-3 text-slate-700">
+                              {t.id_transaccion}
+                            </td>
+                            <td className="py-3 pr-3 text-slate-700">
+                              {t.fecha_transaccion}
+                            </td>
+                            <td className="py-3 pr-3 text-slate-700">
+                              {t.plancompra?.fecha_expiracion}
+                            </td>
+                            <td className="py-3 pr-3 text-slate-700">
+                              {t.numero_referencia}
+                            </td>
+                            <td className="py-3 pr-3 text-slate-700">
+                              L {t.monto_transaccion}
+                            </td>
+                            <td className="py-3 pr-3 text-slate-700">
+                              {t.metodopago?.nombre_metodo_pago}
+                            </td>
+                            <td>
+                              <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-700">
+                                {t.estadotransaccion?.nombre_estado_transaccion}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-3 text-slate-700">
+                              {t.plancompra?.dias_comprados}
+                            </td>
+                          </tr>
+                        ))}
+
+                        {consultarTransaccion.length === 0 && (
+                          <tr>
+                            <td
+                              colSpan={8}
+                              className="p-8 text-center text-slate-500"
+                            >
+                              <div className="flex flex-col items-center justify-center">
+                                <h3 className="text-center text-slate-500">
+                                  Aun no tienes transacciones realizadas
+                                </h3>
+                                <p className="text-slate-800">
+                                  Cuando realices una compra de plan se
+                                  mostraran los detalles en esta pantalla.
+                                </p>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
+                    <button
+                      type="button"
+                      data-close-modal="modalTransacciones"
+                      onClick={() => setmostrarTransaccion(false)}
+                      className="cursor-pointer rounded-xl bg-[#0b2545] px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:text-sm"
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <button
               type="button"
               id="btnVerPlanes"
+              onClick={() => setmostrarPlan(true)}
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-sm font-semibold text-[#0b2545] transition hover:border-teal-400 hover:bg-teal-50/60"
             >
               <svg
@@ -461,6 +609,60 @@ export default function Page() {
               </svg>
               <span>Ver Planes</span>
             </button>
+
+            {mostrarPlan && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+                <div className="relative max-h-[90vh] w-full max-w-6xl overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
+                  <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
+                        Suscripciones Honduras504Pass
+                      </span>
+                      <h3 className="text-base font-bold text-[#0b2545]">
+                        Planes de Transporte Urbano
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setmostrarPlan(false)}
+                      data-close-modal="modalPlanes"
+                      className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      X
+                    </button>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                    {consultarPlan.map((p) => (
+                      <div
+                        key={p.id_nombre_plan}
+                        className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3"
+                      >
+                        <div>
+                          <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                            {p.dias_plan} Días
+                          </span>
+                          <h4 className="mt-1.5 text-base font-bold text-[#0b2545]">
+                            {p.nombre_plan}
+                          </h4>
+                          <p className="mt-1.5 text-lg font-bold text-teal-600">
+                            L {p.precio_plan}
+                          </p>
+                          <p className="mt-1.5 text-xs text-slate-500">
+                            Tus viajes mas cerca de ti.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="mt-3 w-full cursor-pointer rounded-lg border border-teal-600 bg-white px-2 py-1 text-sm font-bold text-teal-700 hover:bg-teal-50"
+                        >
+                          Seleccionar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <button
               type="button"
@@ -662,166 +864,6 @@ export default function Page() {
               type="button"
               data-close-modal="modalTransacciones"
               className="cursor-pointer rounded-xl bg-[#0b2545] px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:text-sm"
-            >
-              Cerrar
-            </button>
-          </div>
-        </div>
-      </div>
-      {/* // Planes Disponibles */}
-      <div
-        id="modalPlanes"
-        className="backdrop-blur-xs fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4"
-        role="dialog"
-        aria-modal="true"
-      >
-        <div className="modal-anim w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-teal-600">
-                Suscripciones Honduras504Pass
-              </span>
-              <h3 className="text-lg font-bold text-[#0b2545]">
-                Planes de Transporte Urbano
-              </h3>
-            </div>
-            <button
-              type="button"
-              data-close-modal="modalPlanes"
-              className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            >
-              ✕
-            </button>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div>
-                <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-                  7 Días
-                </span>
-                <h4 className="mt-2 text-base font-bold text-[#0b2545]">
-                  Plan Semanal
-                </h4>
-                <p className="mt-1 text-2xl font-extrabold text-teal-700">
-                  L 120.00
-                </p>
-                <p className="mt-2 text-xs text-slate-500">
-                  Hasta 14 viajes en rutas urbanas autorizadas de SPS.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="mt-4 w-full cursor-pointer rounded-lg border border-teal-600 bg-white py-2 text-xs font-bold text-teal-700 hover:bg-teal-50"
-              >
-                Seleccionar
-              </button>
-            </div>
-
-            <div className="shadow-xs flex flex-col justify-between rounded-xl border-2 border-teal-600 bg-teal-50/40 p-4">
-              <div>
-                <span className="rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                  Activo • 30 Días
-                </span>
-                <h4 className="mt-2 text-base font-bold text-[#0b2545]">
-                  Plan Mensual Urbano
-                </h4>
-                <p className="mt-1 text-2xl font-extrabold text-teal-700">
-                  L 380.00
-                </p>
-                <p className="mt-2 text-xs text-slate-600">
-                  Viajes ilimitados en corredores principales durante 30 días.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="mt-4 w-full cursor-pointer rounded-lg bg-teal-600 py-2 text-xs font-bold text-white hover:bg-teal-700"
-              >
-                Renovar Plan
-              </button>
-            </div>
-
-            <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div>
-                <span className="rounded-full bg-cyan-100 px-2.5 py-0.5 text-[11px] font-bold text-cyan-800">
-                  Estudiante
-                </span>
-                <h4 className="mt-2 text-base font-bold text-[#0b2545]">
-                  Pase Universitario
-                </h4>
-                <p className="mt-1 text-2xl font-extrabold text-teal-700">
-                  L 220.00
-                </p>
-                <p className="mt-2 text-xs text-slate-500">
-                  Tarifa preferencial para rutas hacia UNAH-VS y universidades.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="mt-4 w-full cursor-pointer rounded-lg border border-teal-600 bg-white py-2 text-xs font-bold text-teal-700 hover:bg-teal-50"
-              >
-                Seleccionar
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div
-        id="modalQR"
-        className="backdrop-blur-xs fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4"
-        role="dialog"
-        aria-modal="true"
-      >
-        <div className="modal-anim w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            {/* <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-700">
-              Mi Pase de Transporte
-            </span> */}
-            <button
-              type="button"
-              data-close-modal="modalQR"
-              className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            >
-              ✕
-            </button>
-          </div>
-
-          <p className="mt-3 text-xs text-slate-500">
-            Acerca este código al lector de la unidad al abordar
-          </p>
-
-          <div className="mx-auto mt-4 flex h-52 w-52 items-center justify-center rounded-2xl border-2 border-teal-600/30 bg-white p-3 shadow-inner"></div>
-          <p
-            id="tokenQrTexto"
-            className="mt-2 font-mono text-[11px] font-semibold text-slate-400"
-          >
-            TOKEN: HN504-QR-89421
-          </p>
-
-          <div className="mt-3 rounded-xl bg-teal-50 px-4 py-2.5">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-teal-700">
-              Tiempo restante de validez
-            </span>
-            <span
-              id="contadorQrTexto"
-              className="font-mono text-2xl font-extrabold text-[#0b2545]"
-            >
-              05:00
-            </span>
-          </div>
-
-          <div className="mt-4 flex gap-2.5">
-            <button
-              type="button"
-              id="btnSimularAbordaje"
-              className="shadow-xs flex-1 cursor-pointer rounded-xl bg-teal-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-teal-700"
-            >
-              Simular Abordaje (-L 13.00)
-            </button>
-            <button
-              type="button"
-              data-close-modal="modalQR"
-              className="cursor-pointer rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cerrar
             </button>

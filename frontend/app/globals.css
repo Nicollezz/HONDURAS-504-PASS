@@ -19,3 +19,19 @@ body {
   background: var(--background);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.texto-bandera-hn {
+  background: linear-gradient(
+    180deg,
+    #00bce4 0%,
+    #00bce4 33.3%,
+    #ffffff 33.3%,
+    #ffffff 66.6%,
+    #00bce4 66.6%,
+    #00bce4 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0px 2px 4px rgba(0, 0, 0, 0.45));
+}

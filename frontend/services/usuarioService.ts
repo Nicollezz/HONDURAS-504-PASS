@@ -1,29 +1,32 @@
-import axios from 'axios';
-import { Usuario, UsuarioForm, RolUsuario } from '../app/Modelos/Usuario';
+import axios from "axios";
+import { Usuario, UsuarioForm, RolUsuario } from "../app/Modelos/Usuario";
 
 const api = axios.create({
-  baseURL: 'http://localhost:5000',
-  headers: { 'Content-Type': 'application/json' },
+  baseURL: "http://localhost:5000",
+  headers: { "Content-Type": "application/json" },
 });
 
 export const usuarioService = {
   login: async (correo_electronico: string, contrasena: string) => {
-    const { data } = await api.post('/login', { correo_electronico, contrasena });
+    const { data } = await api.post("/login", {
+      correo_electronico,
+      contrasena,
+    });
     return data;
   },
 
   getRoles: async (): Promise<RolUsuario[]> => {
-    const { data } = await api.get<RolUsuario[]>('/roles');
+    const { data } = await api.get<RolUsuario[]>("/roles");
     return data;
   },
 
   getUsuarios: async (): Promise<Usuario[]> => {
-    const { data } = await api.get<Usuario[]>('/usuario');
+    const { data } = await api.get<Usuario[]>("/usuario");
     return data;
   },
 
   crearUsuario: async (usuario: UsuarioForm) => {
-    const { data } = await api.post('/usuario', usuario);
+    const { data } = await api.post("/usuario", usuario);
     return data;
   },
 

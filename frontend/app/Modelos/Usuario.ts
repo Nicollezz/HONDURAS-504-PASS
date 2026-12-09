@@ -6,28 +6,34 @@ export interface RolUsuario {
 export interface Persona {
   id_persona: number;
   nombre: string;
+  segundo_nombre?: string;
   apellido: string;
-  correo_electronico: string;
+  segundo_apellido?: string;
   telefono: string;
+  correo_electronico: string;
   fecha_nacimiento: string;
   fecha_registro: string;
-  estado_cuenta: boolean;
 }
 
 export interface Usuario {
   id_usuario: number;
-  id_rol_usuario: number;
   id_persona: number;
+  id_rol_usuario: number;
+  contrasena: string;
+  estado_cuenta: boolean;
+  
   persona: Persona;
   rol: RolUsuario;
 }
 
 export interface UsuarioForm {
   nombre: string;
+  segundo_nombre?: string;
   apellido: string;
-  correo_electronico: string;
+  segundo_apellido?: string;
   telefono: string;
+  correo_electronico: string;
   fecha_nacimiento: string;
-  contrasena?: string;
+  contrasena: string;
   id_rol_usuario: number;
 }

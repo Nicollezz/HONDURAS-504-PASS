@@ -1,18 +1,11 @@
-'use client';
+"use client";
 import { createContext } from "react";
+import { AuthInterface } from "@/app/Modelos/UsuarioSesion";
 
-export interface UsuarioSesion {
-    id_usuario: number;
-    id_persona: number;
-    nombre: string;
-    apellido: string;
-    correo_electronico: string;
-    id_rol_usuario: number;
-    nombre_rol: string;
-}
-
-export const AuthContext = createContext({
-    usuarioSesion: null as UsuarioSesion | null,
-    iniciarSesion: async (correo_electronico: string, contrasena: string) => { },
-    cerrarSesion: () => { },
+export const AuthContext = createContext<AuthInterface>({
+  usuarioSesion: null,
+  token: null,
+  authCargando: true,
+  iniciarSesion: async () => {},
+  cerrarSesion: () => {},
 });
