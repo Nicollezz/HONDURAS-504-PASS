@@ -4,6 +4,8 @@ const router = express.Router();
 const Transaccion = require("../../Modelos/Planes/Transaccion");
 const Usuario = require("../../Modelos/Roles/Usuario");
 const Plan_Compra = require("../../Modelos/Planes/Plan_Compra");
+const Metodo_Pago = require("../../Modelos/Planes/Metodo_Pago");
+const Estado_Transaccion = require("../../Modelos/Planes/Estado_Transaccion");
 
 // Consultar todas las transacciones de los usuarios registrados
 router.get("/consultartransacciones", async (req, res) => {
@@ -12,7 +14,15 @@ router.get("/consultartransacciones", async (req, res) => {
       include: [
         {
           model: Plan_Compra,
-          as: "PlanCompra",
+          as: "plancompra",
+        },
+        {
+          model: Metodo_Pago,
+          as: "metodopago",
+        },
+        {
+          model: Estado_Transaccion,
+          as: "estadotransaccion",
         },
       ],
       order: [["fecha_transaccion", "DESC"]],
