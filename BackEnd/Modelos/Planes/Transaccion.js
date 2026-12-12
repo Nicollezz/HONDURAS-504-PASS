@@ -1,0 +1,45 @@
+const { DataTypes } = require("sequelize");
+const sequelize = require("../../db/connection");
+
+const Transaccion = sequelize.define(
+  "Transaccion",
+  {
+    id_transaccion: {
+      type: DataTypes.INTEGER,
+      primaryKey: true,
+      autoIncrement: true,
+      allowNull: false,
+    },
+    fecha_transaccion: {
+      type: DataTypes.DATE,
+      allowNull: false,
+    },
+    numero_referencia: {
+      type: DataTypes.STRING(100),
+      allowNull: false,
+      unique: true,
+    },
+    monto_transaccion: {
+      type: DataTypes.DECIMAL(10, 2),
+      allowNull: false,
+    },
+    id_plan_compra: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+    id_metodo_pago: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+    id_estado_transaccion: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+  },
+  {
+    tableName: "Transaccion",
+    timestamps: false,
+  },
+);
+
+module.exports = Transaccion;
